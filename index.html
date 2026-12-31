@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CasualSearch</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      background-color: #0b111e;
+      color: #ffffff;
+      overflow-x: hidden;
+    }
+
+    .hero-bg {
+      position: fixed;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      z-index: -2;
+      transition: background-image 0.6s ease-in-out;
+    }
+
+    .hero-overlay {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(
+        to bottom,
+        rgba(10, 18, 35, 0.4) 0%,
+        rgba(10, 18, 35, 0.12) 50%,
+        rgba(10, 15, 25, 0.88) 100%
+      );
+      z-index: -1;
+    }
+
+    .page-wrapper {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .lang-bar {
+      display: flex;
+      justify-content: flex-end;
+      gap: 14px;
+      padding: 18px 64px 0 64px;
+      font-size: 12px;
+    }
+
+    .lang-btn {
+      background: rgba(15, 20, 30, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #d1d5db;
+      padding: 4px 10px;
+      border-radius: 3px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .lang-btn:hover, .lang-btn.active {
+      border-color: #f97316;
+      color: #ffffff;
+      background: rgba(249, 115, 22, 0.2);
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      padding: 28px 64px 40px 64px;
+      max-width: 1200px;
+      width: 100%;
+    }
+
+    .logo {
+      height: 36px;
+      width: auto;
+      cursor: pointer;
+      object-fit: contain;
+    }
+
+    .search-form {
+      display: flex;
+      align-items: center;
+      flex: 1;
+      max-width: 620px;
+      height: 40px;
+      background: rgba(20, 22, 26, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 3px;
+      overflow: hidden;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+    }
+
+    .search-input {
+      flex: 1;
+      height: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #ffffff;
+      font-size: 15px;
+      padding: 0 14px;
+    }
+
+    .search-btn {
+      width: 42px;
+      height: 100%;
+      background-color: #f97316;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s;
+    }
+
+    .search-btn:hover {
+      background-color: #ea580c;
+    }
+
+    .search-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: #ffffff;
+      stroke-width: 2.5;
+      fill: none;
+    }
+
+    .results-container {
+      display: none;
+      max-width: 800px;
+      margin: 0 64px 40px 64px;
+      background: rgba(13, 18, 28, 0.92);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 6px;
+      padding: 24px 30px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
+    }
+
+    .results-header {
+      font-size: 13px;
+      color: #9ca3af;
+      margin-bottom: 18px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .result-item {
+      margin-bottom: 22px;
+    }
+
+    .result-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .result-site {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #9ca3af;
+      margin-bottom: 4px;
+    }
+
+    .result-favicon {
+      width: 16px;
+      height: 16px;
+      border-radius: 2px;
+    }
+
+    .result-title {
+      display: inline-block;
+      font-size: 18px;
+      font-weight: 500;
+      color: #60a5fa;
+      text-decoration: none;
+      margin-bottom: 5px;
+    }
+
+    .result-title:hover {
+      text-decoration: underline;
+    }
+
+    .result-snippet {
+      font-size: 14px;
+      color: #d1d5db;
+      line-height: 1.45;
+    }
+
+    .bottom-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 48px;
+      padding: 22px 64px;
+      background: rgba(10, 14, 22, 0.8);
+      backdrop-filter: blur(8px);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .footer-col h4 {
+      font-size: 13px;
+      font-weight: 600;
+      color: #ffffff;
+      margin-bottom: 4px;
+    }
+
+    .footer-col p {
+      font-size: 12px;
+      color: #9ca3af;
+    }
+
+    .popular-links span {
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+
+    .popular-links span:hover {
+      color: #f97316;
+      text-decoration: underline;
+    }
+
+    @media (max-width: 768px) {
+      .lang-bar {
+        padding: 16px 24px 0 24px;
+      }
+      .top-bar {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 20px 24px 28px 24px;
+        gap: 16px;
+      }
+      .search-form {
+        width: 100%;
+      }
+      .results-container {
+        margin: 0 24px 24px 24px;
+        padding: 18px;
+      }
+      .bottom-bar {
+        padding: 20px 24px;
+        gap: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="hero-bg" id="heroBg"></div>
+  <div class="hero-overlay"></div>
+
+  <div class="page-wrapper">
+    <div>
+      <nav class="lang-bar">
+        <button class="lang-btn active" onclick="setLang('en', this)">English (EN)</button>
+        <button class="lang-btn" onclick="setLang('hr', this)">Hrvatski (HR)</button>
+        <button class="lang-btn" onclick="setLang('de', this)">Deutsch (DE)</button>
+      </nav>
+
+      <header class="top-bar">
+        <img src="logo.png" alt="CasualSearch" class="logo" onclick="resetHome()" />
+        <form class="search-form" onsubmit="handleSearch(event)">
+          <input type="text" id="searchInput" class="search-input" placeholder="Search the web..." autocomplete="off" />
+          <button type="submit" class="search-btn" aria-label="Search">
+            <svg viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+            </svg>
+          </button>
+        </form>
+      </header>
+
+      <main class="results-container" id="resultsContainer">
+        <div class="results-header" id="resultsHeader"></div>
+        <div id="resultsList"></div>
+      </main>
+    </div>
+
+    <footer class="bottom-bar">
+      <div class="footer-col">
+        <h4>CasualSearch</h4>
+        <p id="wallpaperCaption">CasualSearch Daily Wallpaper</p>
+      </div>
+      <div class="footer-col">
+        <h4 id="privateTitle">Private Search</h4>
+        <p id="privateDesc">Fast, clean &amp; simple web discovery</p>
+      </div>
+      <div class="footer-col">
+        <h4 id="popularTitle">Popular now</h4>
+        <p class="popular-links">
+          <span onclick="quickSearch('Wikipedia')">Wikipedia</span> ·
+          <span onclick="quickSearch('YouTube')">YouTube</span> ·
+          <span onclick="quickSearch('Spotify')">Spotify</span> ·
+          <span onclick="quickSearch('GitHub')">GitHub</span>
+        </p>
+      </div>
+    </footer>
+  </div>
+  <script>
+    // 1. ZALIJEPITE VAŠ RAW GITHUB LINK DO walpapers.json:
+    const WALLPAPERS_URL = "https://raw.githubusercontent.com/lukaskovacic7915-byte/casualsearch/refs/heads/main/walpapers.json";
+
+    // 2. Relativna putanja - radi automatski na bilo kojoj domeni bez upisivanja URL-a!
+    const API_URL = "https://casualsearch.vercel.app/";
+
+    // 3. Vaš CasualSearch API ključ (isti kao u api/search.js):
+    const API_KEY = "cs_live_9876543210abcdef";
+
+    const translations = {
+      en: {
+        placeholder: "Search the web...",
+        privateTitle: "Private Search",
+        privateDesc: "Fast, clean & simple web discovery",
+        popularTitle: "Popular now",
+        searching: "Searching CasualSearch index for",
+        noResults: "No results found for",
+        found: "results found for"
+      },
+      hr: {
+        placeholder: "Pretraži web...",
+        privateTitle: "Privatna pretraga",
+        privateDesc: "Brzo, čisto i jednostavno otkrivanje weba",
+        popularTitle: "Popularno sada",
+        searching: "Pretraživanje CasualSearch indeksa za",
+        noResults: "Nema pronađenih rezultata za",
+        found: "pronađenih rezultata za"
+      },
+      de: {
+        placeholder: "Im Web suchen...",
+        privateTitle: "Private Suche",
+        privateDesc: "Schnelle, saubere & einfache Web-Entdeckung",
+        popularTitle: "Gerade beliebt",
+        searching: "CasualSearch-Index wird durchsucht nach",
+        noResults: "Keine Ergebnisse gefunden für",
+        found: "Ergebnisse gefunden für"
+      }
+    };
+
+    let currentLang = "en";
+
+    function setLang(lang, btn) {
+      currentLang = lang;
+      document.querySelectorAll(".lang-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+
+      const t = translations[lang];
+      document.getElementById("searchInput").placeholder = t.placeholder;
+      document.getElementById("privateTitle").textContent = t.privateTitle;
+      document.getElementById("privateDesc").textContent = t.privateDesc;
+      document.getElementById("popularTitle").textContent = t.popularTitle;
+    }
+
+    async function loadWallpaper() {
+      try {
+        const res = await fetch(WALLPAPERS_URL);
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : (data.wallpapers || []);
+
+        if (list.length > 0) {
+          const randomItem = list[Math.floor(Math.random() * list.length)];
+          const imgUrl = typeof randomItem === "string"
+            ? randomItem
+            : (randomItem.url || randomItem.image || randomItem.src);
+          const caption = typeof randomItem === "object"
+            ? (randomItem.caption || randomItem.title || "CasualSearch Wallpaper")
+            : "CasualSearch Wallpaper";
+
+          document.getElementById("heroBg").style.backgroundImage = `url('${imgUrl}')`;
+          document.getElementById("wallpaperCaption").textContent = caption;
+        }
+      } catch (e) {
+        console.error("Wallpaper load error:", e);
+      }
+    }
+
+    async function executeSearch(query) {
+      if (!query.trim()) return;
+
+      const t = translations[currentLang];
+      const container = document.getElementById("resultsContainer");
+      const header = document.getElementById("resultsHeader");
+      const list = document.getElementById("resultsList");
+
+      container.style.display = "block";
+      header.textContent = `${t.searching} "${query}"...`;
+      list.innerHTML = "";
+
+      try {
+        const response = await fetch(`${API_URL}?q=${encodeURIComponent(query)}`, {
+          headers: { "X-API-Key": API_KEY }
+        });
+        const data = await response.json();
+
+        if (!data.results || data.results.length === 0) {
+          header.textContent = `${t.noResults} "${query}".`;
+          return;
+        }
+
+        header.textContent = `${data.total_results} ${t.found} "${query}"`;
+        list.innerHTML = data.results.map(item => {
+          const domain = new URL(item.url).hostname;
+          const favicon = `https://google.com{domain}&sz=32`;
+          return `
+            <div class="result-item">
+              <div class="result-site">
+                <img src="${favicon}" class="result-favicon" alt="" />
+                <span>${item.url}</span>
+              </div>
+              <a href="${item.url}" target="_blank" rel="noopener" class="result-title">${item.title}</a>
+              <div class="result-snippet">${item.snippet}</div>
+            </div>
+          `;
+        }).join("");
+
+      } catch (err) {
+        header.textContent = "Error connecting to CasualSearch API.";
+      }
+    }
+
+    function handleSearch(e) {
+      e.preventDefault();
+      executeSearch(document.getElementById("searchInput").value);
+    }
+
+    function quickSearch(term) {
+      document.getElementById("searchInput").value = term;
+      executeSearch(term);
+    }
+
+    function resetHome() {
+      document.getElementById("searchInput").value = "";
+      document.getElementById("resultsContainer").style.display = "none";
+    }
+
+    loadWallpaper();
+  </script>
+</body>
+</html>
