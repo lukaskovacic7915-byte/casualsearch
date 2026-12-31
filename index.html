@@ -153,41 +153,59 @@
     .results-header {
       font-size: 13px;
       color: #9ca3af;
-      margin-bottom: 18px;
+      margin-bottom: 20px;
       padding-bottom: 10px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     }
 
     .result-item {
-      margin-bottom: 22px;
+      margin-bottom: 26px;
     }
 
     .result-item:last-child {
       margin-bottom: 0;
     }
 
-    .result-site {
+    .result-header-row {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 12px;
-      color: #9ca3af;
+      gap: 10px;
       margin-bottom: 4px;
     }
 
     .result-favicon {
-      width: 16px;
-      height: 16px;
-      border-radius: 2px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 3px;
+      object-fit: contain;
+    }
+
+    .result-site-info {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.25;
+    }
+
+    .result-site-name {
+      font-size: 14px;
+      font-weight: 500;
+      color: #e5e7eb;
+    }
+
+    .result-breadcrumb {
+      font-size: 12px;
+      color: #9ca3af;
     }
 
     .result-title {
       display: inline-block;
-      font-size: 18px;
+      font-size: 20px;
       font-weight: 500;
       color: #60a5fa;
       text-decoration: none;
-      margin-bottom: 5px;
+      margin: 2px 0 6px 0;
     }
 
     .result-title:hover {
@@ -197,7 +215,7 @@
     .result-snippet {
       font-size: 14px;
       color: #d1d5db;
-      line-height: 1.45;
+      line-height: 1.5;
     }
 
     .bottom-bar {
@@ -310,9 +328,9 @@
   </div>
   <script>
     // 1. ZALIJEPITE VAŠ RAW GITHUB LINK DO walpapers.json:
-    const WALLPAPERS_URL = "https://raw.githubusercontent.com/lukaskovacic7915-byte/casualsearch/refs/heads/main/walpapers.json";
+    const WALLPAPERS_URL = "https://githubusercontent.com";
 
-    // 2. Relativna putanja - radi automatski na bilo kojoj domeni bez upisivanja URL-a!
+    // 2. Relativna putanja do vašeg API-ja na Vercelu:
     const API_URL = "/api/search";
 
     // 3. Vaš CasualSearch API ključ (isti kao u api/search.js):
@@ -411,12 +429,15 @@
         header.textContent = `${data.total_results} ${t.found} "${query}"`;
         list.innerHTML = data.results.map(item => {
           const domain = new URL(item.url).hostname;
-          const favicon = `https://google.com{domain}&sz=32`;
+          const favicon = `https://google.com{domain}&sz=64`;
           return `
             <div class="result-item">
-              <div class="result-site">
+              <div class="result-header-row">
                 <img src="${favicon}" class="result-favicon" alt="" />
-                <span>${item.url}</span>
+                <div class="result-site-info">
+                  <span class="result-site-name">${item.site_name || domain}</span>
+                  <span class="result-breadcrumb">${item.breadcrumb || item.url}</span>
+                </div>
               </div>
               <a href="${item.url}" target="_blank" rel="noopener" class="result-title">${item.title}</a>
               <div class="result-snippet">${item.snippet}</div>
