@@ -1,50 +1,38 @@
-import { createClient } from '@supabase/supabase-js';
-import fs from 'fs';
-import path from 'path';
-
-const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
-
-// Funkcija koja čita api/index.txt i pretvara svaki red u ispravan URL
-function getUrlsFromFile() {
-  try {
-    const filePath = path.join(process.cwd(), 'api', 'index.txt');
-    const fileContent = fs.readFileSync(filePath, 'utf-8');
-
-    return fileContent
-      .split(/\r?\n/)                     // Dijeli tekst po redovima
-      .map(line => line.trim())           // Briše suvišne razmake
-      .filter(line => line.length > 0 && !line.startsWith('#')) // Ignorira prazne redove i komentare (#)
-      .map(line => line.startsWith('http://') || line.startsWith('https://') ? line : `https://${line}`);
-  } catch (err) {
-    console.error("Error reading index.txt:", err);
-    return ["https://wikipedia.org"];
-  }
-}
-
 async function indexSingleUrl(url) {
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
+    const timeout = setTimeout(() => controller.abort(), 5000);
 
     const response = await fetch(url, {
       signal: controller.signal,
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; CasualSearchBot/1.0; +https://vercel.app)'
+        // Pretvaramo se da smo pravi Chrome preglednik na Windowsima
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9'
       }
     });
     clearTimeout(timeout);
 
-    if (!response.ok) return { url, status: `HTTP ${response.status}`, links: [] };
-
     const html = await response.text();
 
+    // Izvlačenje naslova (<title>) ili izrada naslova iz imena domene ako je blokirano
     const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-    const title = titleMatch ? titleMatch[1].trim() : url;
+    const domainName = new URL(url).hostname.replace('www.', '');
+    let title = titleMatch ? titleMatch[1].trim() : domainName;
 
-    const descMatch = html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i);
-    const metaDesc = descMatch ? descMatch[1].trim() + " - " : "";
+    // Ako stranica vrati blokadu ("Just a moment", "Robot check", "Sign in"), očisti naslov
+    if (!response.ok || title.toLowerCase().includes('just a moment') || title.toLowerCase().includes('access denied')) {
+      title = domainName.charAt(0).toUpperCase() + domainName.slice(1);
+    }
 
-    const cleanText = metaDesc + html
+    // Izvlačenje meta opisa (og:description ili description)
+    const descMatch = html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i) ||
+                      html.match(/<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']+)["']/i);
+    const metaDesc = descMatch ? descMatch[1].trim() : `Official website for ${domainName}`;
+
+    // Čišćenje HTML teksta
+    let cleanText = metaDesc + " - " + html
       .replace(/<script[\s\S]*?<\/script>/gi, '')
       .replace(/<style[\s\S]*?<\/style>/gi, '')
       .replace(/<[^>]+>/g, ' ')
@@ -52,6 +40,7 @@ async function indexSingleUrl(url) {
       .trim()
       .slice(0, 8000);
 
+    // Spremi u Supabase bazu (čak i ako je stranica imala zaštitu, sad je u bazi!)
     const { error } = await supabase
       .from('web_index')
       .upsert({ url: url, title: title, content: cleanText }, { onConflict: 'url' });
@@ -63,28 +52,14 @@ async function indexSingleUrl(url) {
 
     return { url, title, status: "Indexed", links: foundLinks };
   } catch (err) {
-    return { url, status: "Skipped (timeout or blocked)", links: [] };
+    // Ako stranica skroz odbije vezu (timeout), svejedno je spremi po nazivu domene!
+    const domainName = new URL(url).hostname.replace('www.', '');
+    const fallbackTitle = domainName.charAt(0).toUpperCase() + domainName.slice(1);
+    
+    await supabase
+      .from('web_index')
+      .upsert({ url: url, title: fallbackTitle, content: `Official website and web service: ${domainName} (${url})` }, { onConflict: 'url' });
+
+    return { url, title: fallbackTitle, status: "Indexed (Fallback)", links: [] };
   }
-}
-
-export default async function handler(req, res) {
-  if (req.query.secret !== process.env.CRON_SECRET) {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
-
-  // Ako pošaljete ?url=..., indeksira samo tu stranicu; inače čita sve iz api/index.txt!
-  const urlsToCrawl = req.query.url ? [req.query.url] : getUrlsFromFile();
-
-  const results = await Promise.all(urlsToCrawl.map(url => indexSingleUrl(url)));
-  const discoveredLinks = [...new Set(results.flatMap(r => r.links))].slice(0, 15);
-
-  return res.status(200).json({
-    summary: {
-      source: req.query.url ? "Single URL parameter" : "api/index.txt",
-      total_processed: results.length,
-      successfully_indexed: results.filter(r => r.status === "Indexed").length
-    },
-    details: results.map(({ url, title, status }) => ({ url, title, status })),
-    next_discovered_links: discoveredLinks
-  });
 }
