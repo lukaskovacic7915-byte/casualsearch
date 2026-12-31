@@ -1,8 +1,30 @@
 import { createClient } from '@supabase/supabase-js';
+import fs from 'fs';
+import path from 'path';
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 
-// Pretvara URL u čitljivu putanju (npr. https://en.wikipedia.org › wiki)
+// Učitava riječi iz api/search.txt u memoriju jednom prilikom pokretanja
+let cachedDictionary = null;
+
+function getDictionaryWords() {
+  if (cachedDictionary) return cachedDictionary;
+  try {
+    const filePath = path.join(process.cwd(), 'api', 'search.txt');
+    if (fs.existsSync(filePath)) {
+      const content = fs.readFileSync(filePath, 'utf-8');
+      cachedDictionary = content
+        .split(/\r?\n/)
+        .map(w => w.trim())
+        .filter(w => w.length > 0);
+      return cachedDictionary;
+    }
+  } catch (err) {
+    console.error("Error reading api/search.txt:", err);
+  }
+  return [];
+}
+
 function formatBreadcrumb(rawUrl) {
   try {
     const u = new URL(rawUrl);
@@ -13,7 +35,6 @@ function formatBreadcrumb(rawUrl) {
   }
 }
 
-// Izvlači lijep naziv stranice iz domene (npr. en.wikipedia.org -> Wikipedia)
 function getSiteName(rawUrl) {
   try {
     const host = new URL(rawUrl).hostname.replace('www.', '');
@@ -47,7 +68,9 @@ export default async function handler(req, res) {
     return res.status(400).json({ status: "error", message: "Missing query 'q'" });
   }
 
-  // 1. Pretraga u vašoj Supabase bazi (traži cijele riječi da "hi" ne izbacuje "archive" ili "this"!)
+  const lowerQuery = query.toLowerCase();
+
+  // 1. Pretraga u vašoj Supabase bazi (indeksirane stranice iz index.txt)
   const { data: dbData, error } = await supabase
     .from('web_index')
     .select('url, title, content')
@@ -64,49 +87,50 @@ export default async function handler(req, res) {
     snippet: row.content.replace(/^Official website for [^ -]+ - /, '').slice(0, 175) + "..."
   }));
 
-  // 2. Dohvati konkretne članke za traženi pojam (npr. "Hello") i spremi ih u vašu bazu!
-  if (results.length < 6) {
-    try {
-      const wikiEndpoint = "https://wikipedia.org" +
-        encodeURIComponent(query) + "&format=json&srlimit=8";
+  // 2. Pretraga u vašem api/search.txt rječniku riječi!
+  const dictionary = getDictionaryWords();
+  
+  // Pronalazi točno podudaranje i riječi koje počinju tim pojmom (npr. "hello", "hellos"...)
+  const exactMatch = dictionary.find(w => w.toLowerCase() === lowerQuery);
+  const prefixMatches = dictionary
+    .filter(w => w.toLowerCase().startsWith(lowerQuery) && w.toLowerCase() !== lowerQuery)
+    .slice(0, 6);
 
-      const wikiRes = await fetch(wikiEndpoint, {
-        headers: { 'User-Agent': 'CasualSearchBot/1.0 (https://vercel.app)' }
-      });
-      const wikiData = await wikiRes.json();
+  const matchedWords = exactMatch ? [exactMatch, ...prefixMatches] : prefixMatches;
 
-      if (wikiData?.query?.search) {
-        const newEntries = [];
+  // Za svaku pronađenu riječ iz api/search.txt stvara čist rezultat i po želji povlači kratki opis
+  for (const word of matchedWords) {
+    const capitalized = word.charAt(0).toUpperCase() + word.slice(1);
+    const wikiUrl = `https://wikipedia.org{encodeURIComponent(capitalized)}`;
 
-        for (const item of wikiData.query.search) {
-          const slug = encodeURIComponent(item.title.replace(/ /g, '_'));
-          const pageUrl = `https://wikipedia.org{slug}`;
-          const cleanSnippet = item.snippet.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').trim();
+    if (!results.some(r => r.url === wikiUrl)) {
+      let snippetText = `CasualSearch Dictionary & Encyclopedia entry for "${word}". Click to read the full article and definition.`;
 
-          if (!results.some(r => r.url === pageUrl)) {
-            results.push({
-              url: pageUrl,
-              site_name: "Wikipedia",
-              breadcrumb: "https://en.wikipedia.org › wiki",
-              title: item.title,
-              snippet: cleanSnippet + "..."
-            });
-
-            newEntries.push({
-              url: pageUrl,
-              title: item.title,
-              content: cleanSnippet
-            });
+      // Za prvu (glavnu) riječ povuci stvarni uvodni odlomak u milisekundi!
+      if (word.toLowerCase() === lowerQuery) {
+        try {
+          const summaryRes = await fetch(
+            `https://wikipedia.org{encodeURIComponent(capitalized)}`,
+            { headers: { 'User-Agent': 'CasualSearchBot/1.0' } }
+          );
+          if (summaryRes.ok) {
+            const summaryData = await summaryRes.json();
+            if (summaryData.extract) {
+              snippetText = summaryData.extract.slice(0, 185) + "...";
+            }
           }
-        }
-
-        // Automatsko spremanje u vašu Supabase bazu
-        if (newEntries.length > 0) {
-          await supabase.from('web_index').upsert(newEntries, { onConflict: 'url' });
+        } catch (e) {
+          // Ako ne uspije, ostaje osnovni opis
         }
       }
-    } catch (e) {
-      console.error("Discovery error:", e);
+
+      results.push({
+        url: wikiUrl,
+        site_name: "Wikipedia",
+        breadcrumb: "https://wikipedia.org › wiki",
+        title: capitalized,
+        snippet: snippetText
+      });
     }
   }
 
